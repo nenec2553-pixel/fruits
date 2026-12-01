@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cute Image Classifier</title>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Prompt', sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      background: linear-gradient(135deg, #fff0f6 0%, #f3f0ff 50%, #e7f5ff 100%);
+      color: #495057;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      border-radius: 28px;
+      padding: 28px;
+      box-shadow: 0 16px 40px rgba(247, 131, 172, 0.16);
+      border: 2px solid #ffe3ec;
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-block;
+      background: #fff0f6;
+      color: #d6336c;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 600;
+      color: #343a40;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: #868e96;
+      margin-bottom: 20px;
+    }
+
+    .upload-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 22px 16px;
+      border: 2px dashed #faa2c1;
+      border-radius: 20px;
+      background: #fff9fb;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    .upload-box:hover {
+      background: #fff0f6;
+      border-color: #f06595;
+      transform: translateY(-2px);
+    }
+
+    .upload-icon {
+      font-size: 32px;
+      line-height: 1;
+    }
+
+    .upload-text {
+      font-size: 14px;
+      font-weight: 500;
+      color: #c2255c;
+    }
+
+    .upload-hint {
+      font-size: 12px;
+      color: #adb5bd;
+    }
+
+    #image-input {
+      display: none;
+    }
+
+    .preview-wrapper {
+      margin-top: 20px;
+      display: none;
+    }
+
+    .preview-wrapper.show {
+      display: block;
+    }
+
+    #preview-image {
+      width: 220px;
+      height: 220px;
+      object-fit: cover;
+      border-radius: 20px;
+      border: 3px solid #ffd8a8;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+    }
+
+    .status {
+      margin-top: 14px;
+      font-size: 13px;
+      color: #7950f2;
+      min-height: 20px;
+    }
+
+    #label-container {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: left;
+    }
+
+    .pred-item {
+      background: #f8f9fa;
+      border-radius: 14px;
+      padding: 10px 14px;
+      border: 1px solid #edf2ff;
+    }
+
+    .pred-item.top {
+      background: #fff0f6;
+      border-color: #fcc2d7;
+    }
+
+    .pred-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 6px;
+      color: #343a40;
+    }
+
+    .bar-bg {
+      width: 100%;
+      height: 8px;
+      background: #e9ecef;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ffa8a8, #f783ac, #cc5de8);
+      transition: width 0.35s ease;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">✨ Teachable Machine</span>
+    <h1>ทายภาพน่ารักๆ</h1>
+    <p class="subtitle">เลือกรูปภาพ 1 รูปเพื่อให้ระบบช่วยทายผล</p>
+
+    <label for="image-input" class="upload-box">
+      <div class="upload-icon">🖼️</div>
+      <div class="upload-text">คลิกเพื่อเลือกรูปภาพ</div>
+      <div class="upload-hint">รองรับ JPG, PNG, WEBP (ทีละ 1 ภาพ)</div>
+    </label>
+    <input type="file" id="image-input" accept="image/*" />
+
+    <div class="preview-wrapper" id="preview-wrapper">
+      <img id="preview-image" alt="ตัวอย่างรูปภาพที่อัปโหลด" />
+    </div>
+
+    <div class="status" id="status-text">กำลังโหลดโมเดล...</div>
+    <div id="label-container"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <script type="text/javascript">
+    const URL = "https://teachablemachine.withgoogle.com/models/XreNFvf8O/";
+
+    let model, labelContainer, maxPredictions;
+    let isModelReady = false;
+
+    const imageInput = document.getElementById("image-input");
+    const previewWrapper = document.getElementById("preview-wrapper");
+    const previewImage = document.getElementById("preview-image");
+    const statusText = document.getElementById("status-text");
+
+    async function loadModel() {
+      try {
+        const modelURL = URL + "model.json";
+        const metadataURL = URL + "metadata.json";
+
+        model = await tmImage.load(modelURL, metadataURL);
+        maxPredictions = model.getTotalClasses();
+        labelContainer = document.getElementById("label-container");
+
+        for (let i = 0; i < maxPredictions; i++) {
+          const item = document.createElement("div");
+          item.className = "pred-item";
+          item.innerHTML = `
+            <div class="pred-header">
+              <span class="class-name">คลาสที่ ${i + 1}</span>
+              <span class="class-prob">0%</span>
+            </div>
+            <div class="bar-bg">
+              <div class="bar-fill"></div>
+            </div>
+          `;
+          labelContainer.appendChild(item);
+        }
+
+        isModelReady = true;
+        statusText.textContent = "พร้อมแล้ว! อัปโหลดรูปภาพได้เลย 💕";
+      } catch (err) {
+        console.error(err);
+        statusText.textContent = "โหลดโมเดลไม่สำเร็จ กรุณาตรวจสอบลิงก์โมเดลหรือการเชื่อมต่ออินเทอร์เน็ต";
+      }
+    }
+
+    imageInput.addEventListener("change", async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        previewImage.src = e.target.result;
+        previewWrapper.classList.add("show");
+
+        previewImage.onload = async () => {
+          if (!isModelReady) {
+            statusText.textContent = "รอโหลดโมเดลสักครู่...";
+            return;
+          }
+          await predict();
+        };
+      };
+      reader.readAsDataURL(file);
+    });
+
+    async function predict() {
+      statusText.textContent = "กำลังวิเคราะห์รูปภาพ...";
+      const prediction = await model.predict(previewImage);
+
+      let bestIndex = 0;
+      for (let i = 1; i < prediction.length; i++) {
+        if (prediction[i].probability > prediction[bestIndex].probability) {
+          bestIndex = i;
+        }
+      }
+
+      for (let i = 0; i < maxPredictions; i++) {
+        const probPercent = (prediction[i].probability * 100).toFixed(1);
+        const itemEl = labelContainer.childNodes[i];
+        itemEl.classList.toggle("top", i === bestIndex);
+        itemEl.querySelector(".class-name").textContent = prediction[i].className;
+        itemEl.querySelector(".class-prob").textContent = `${probPercent}%`;
+        itemEl.querySelector(".bar-fill").style.width = `${probPercent}%`;
+      }
+
+      const bestClass = prediction[bestIndex].className;
+      const bestProb = (prediction[bestIndex].probability * 100).toFixed(1);
+      statusText.textContent = `น่าจะเป็น "${bestClass}" (${bestProb}%) ✨`;
+    }
+
+    loadModel();
+  </script>
+</body>
+</html>
